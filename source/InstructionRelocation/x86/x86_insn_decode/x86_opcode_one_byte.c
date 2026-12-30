@@ -165,15 +165,9 @@ static x86_insn_spec_t x86_opcode_map_one_byte[256] = {
     op0(aad),
     op0(salc),
     op0(xlat),
-    /* FIXME x87 */
-    op0(bad),
-    op0(bad),
-    op0(bad),
-    op0(bad),
-    op0(bad),
-    op0(bad),
-    op0(bad),
-    op0(bad),
+#define _(r) op1(x87, Ev),
+    foreach_x86_gp_reg
+#undef _
 
     /* 0xe0 */
     op1(loopnz, Jb),
@@ -200,8 +194,8 @@ static x86_insn_spec_t x86_opcode_map_one_byte[256] = {
     op0(rep),
     op0(hlt),
     op0(cmc),
-    op0f(modrm_group_3, X86_INSN_FLAG_MODRM_REG_GROUP_3),
-    op0f(modrm_group_3, X86_INSN_FLAG_MODRM_REG_GROUP_3),
+    op2f(modrm_group_3, X86_INSN_FLAG_MODRM_REG_GROUP_3, Eb, Ib),
+    op2f(modrm_group_3, X86_INSN_FLAG_MODRM_REG_GROUP_3, Ev, Iz),
     op0(clc),
     op0(stc),
     op0(cli),
