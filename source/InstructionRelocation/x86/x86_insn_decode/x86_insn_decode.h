@@ -171,7 +171,7 @@ typedef struct x86_insn_decode_t {
     uint8_t rex;
 
     // insn primary opcode
-    uint8_t primary_opcode;
+    uint16_t primary_opcode;
 
     // insn modrm
     x86_insn_modrm_t modrm;

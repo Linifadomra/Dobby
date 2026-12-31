@@ -193,6 +193,8 @@ static x86_insn_prefix_t x86_insn_decode_prefix(x86_insn_reader_t *rd, x86_insn_
 }
 
 int x86_insn_has_modrm_byte(x86_insn_spec_t *insn) {
+  if (X86_INSN_FLAG_GET_GROUP(insn->flags))
+    return 1;
   int i;
   for (i = 0; i < sizeof(insn->operands) / sizeof(x86_insn_operand_spec_t); i++)
     switch (insn->operands[i].code) {
@@ -294,7 +296,7 @@ void x86_insn_decode_modrm_sib(x86_insn_reader_t *rd, x86_insn_decode_t *insn, x
     insn->flags |= X86_INSN_DECODE_FLAG_HAS_BASE;
 
     if (mod == 0 && (rm & 7) == 5) {
-      insn->flags = X86_INSN_DECODE_FLAG_IP_RELATIVE;
+      insn->flags |= X86_INSN_DECODE_FLAG_IP_RELATIVE;
       mem_op->mem.base = RIP;
       disp_bits = 32;
     } else if (mod == 0) {
@@ -339,7 +341,7 @@ void x86_insn_decode_modrm_sib(x86_insn_reader_t *rd, x86_insn_decode_t *insn, x
 
       // for 64 bit
       if (effective_address_bits == 64) {
-        if (mem_op->mem.base == RBP || mem_op->mem.base == R13) {
+        if (sib.base == X86_INSN_GP_REG_BP) {
           if (mod == 0) {
             mem_op->mem.base = RNone;
           }
@@ -357,7 +359,7 @@ void x86_insn_decode_modrm_sib(x86_insn_reader_t *rd, x86_insn_decode_t *insn, x
 
       // for 32 bit
       if (effective_address_bits == 32) {
-        if (mem_op->mem.base == RBP) {
+        if (sib.base == X86_INSN_GP_REG_BP) {
           if (mod == 0) {
             mem_op->mem.base = RNone;
           }
@@ -477,7 +479,7 @@ static void x86_insn_set_opcode_spec(x86_insn_reader_t *rd, x86_insn_decode_t *i
 
     // update the insn spec
     insn->insn_spec.name = group_insn->name;
-    insn->insn_spec.flags = group_insn->flags;
+    insn->insn_spec.flags |= group_insn->flags;
   }
 }
 
@@ -528,7 +530,7 @@ static int x86_insn_decode_vex_evex(x86_insn_reader_t *rd, x86_insn_decode_t *in
 
   rd->buffer_cursor = buffer_cursor + prefix_len + 1;
   x86_insn_set_vex_rex(insn, pp, rex_w, rex_r, rex_x, rex_b);
-  insn->primary_opcode = opcode;
+  insn->primary_opcode = c << 8 | opcode;
   x86_insn_set_opcode_spec(rd, insn, x86_insn_vex_opcode_spec(map, opcode));
   return 1;
 }
@@ -540,12 +542,14 @@ static void x86_insn_decode_opcode(x86_insn_reader_t *rd, x86_insn_decode_t *ins
   if (x86_insn_decode_vex_evex(rd, insn, conf))
     return;
 
-  uint8_t opcode = read_byte(rd);
+  uint16_t opcode = read_byte(rd);
 
   x86_insn_spec_t insn_spec;
   if (opcode == 0x0f) {
-    opcode = read_byte(rd);
-    insn_spec = x86_opcode_map_two_byte[opcode];
+    opcode = 0x0f00 | read_byte(rd);
+    insn_spec = x86_opcode_map_two_byte[opcode & 0xff];
+    if (opcode == 0x0f38 || opcode == 0x0f3a)
+      read_byte(rd);
   } else {
     insn_spec = x86_opcode_map_one_byte[opcode];
   }
@@ -629,7 +633,8 @@ void x86_insn_decode(x86_insn_decode_t *insn, uint8_t *buffer, x86_options_t *co
     x86_insn_decode_modrm_sib(&rd, insn, conf);
   }
 
-  if (x86_insn_has_immediate(&insn->insn_spec)) {
+  const bool group3_no_imm = (insn->primary_opcode & 0xfffe) == 0xf6 && insn->modrm.reg > 1;
+  if (x86_insn_has_immediate(&insn->insn_spec) && !group3_no_imm) {
     // decode insn immeidate
     x86_insn_decode_immediate(&rd, insn, conf);
   }

@@ -78,6 +78,8 @@ struct NearMemoryAllocator {
       }
 
       auto result = allocator->alloc(in_size);
+      if (!result)
+        continue;
       DEBUG_LOG("step-1 allocator: %p, size: %d", (void *)result, in_size);
       return {(addr_t)result, (size_t)in_size};
     }

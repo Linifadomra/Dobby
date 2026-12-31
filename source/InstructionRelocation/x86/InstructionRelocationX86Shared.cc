@@ -51,10 +51,11 @@ int GenRelocateSingleX86Insn(addr_t curr_orig_ip, addr_t curr_relo_ip, uint8_t *
   auto x86_insn_encode_begin = [&] { x86_insn_encode_start = code_buffer->buffer_size; };
   auto x86_insn_encode_end = [&] { x86_insn_encoded_len = code_buffer->buffer_size - x86_insn_encode_start; };
 
-  if (insn.primary_opcode >= 0x70 && insn.primary_opcode <= 0x7F) { // jcc rel8
-    DEBUG_LOG("[x86 relo] %p: jc rel8", buffer_cursor);
+  const bool jcc_rel8 = insn.primary_opcode >= 0x70 && insn.primary_opcode <= 0x7F;
+  if (jcc_rel8 || (insn.primary_opcode >= 0x0F80 && insn.primary_opcode <= 0x0F8F)) {
+    DEBUG_LOG("[x86 relo] %p: jcc", buffer_cursor);
 
-    int8_t offset = insn.immediate;
+    int32_t offset = jcc_rel8 ? static_cast<int8_t>(insn.immediate) : static_cast<int32_t>(insn.immediate);
     addr_t orig_dst_ip = curr_orig_ip + offset;
 #if defined(TARGET_ARCH_IA32)
     uint8_t opcode = 0x80 | (insn.primary_opcode & 0x0f);
@@ -66,7 +67,7 @@ int GenRelocateSingleX86Insn(addr_t curr_orig_ip, addr_t curr_relo_ip, uint8_t *
 #else
     // jcc_true stage 1
     const uint8_t label_jcc_cond_true_stage2 = 2;
-    __ Emit<int8_t>(insn.primary_opcode);
+    __ Emit<int8_t>(0x70 | (insn.primary_opcode & 0x0f));
     __ Emit<int8_t>(label_jcc_cond_true_stage2);
 
     // jcc_false
@@ -144,8 +145,6 @@ int GenRelocateSingleX86Insn(addr_t curr_orig_ip, addr_t curr_relo_ip, uint8_t *
 
     int32_t offset = insn.immediate;
     addr_t orig_dst_ip = curr_orig_ip + offset;
-
-    assert(insn.immediate_offset == 1);
 
 #if defined(TARGET_ARCH_IA32)
     x86_insn_encode_begin();
